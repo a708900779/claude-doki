@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>斗南花市 KIFA 价格指数</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', sans-serif; background: #f5f5f5; color: #333; }
+.header { background: linear-gradient(135deg, #e74c3c, #c0392b); color: #fff; padding: 20px 30px; }
+.header h1 { font-size: 24px; margin-bottom: 5px; }
+.header p { opacity: 0.85; font-size: 14px; }
+.controls { background: #fff; padding: 15px 30px; display: flex; align-items: center; gap: 15px; flex-wrap: wrap;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.06); position: sticky; top: 0; z-index: 10; }
+.controls label { font-weight: 600; font-size: 14px; }
+.controls select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; min-width: 100px; }
+.dashboard { max-width: 1400px; margin: 20px auto; padding: 0 20px; }
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px; }
+.stat-card { background: #fff; border-radius: 10px; padding: 18px; text-align: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.stat-card .value { font-size: 28px; font-weight: 700; color: #e74c3c; }
+.stat-card .label { font-size: 13px; color: #888; margin-top: 4px; }
+.card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+.card h3 { font-size: 16px; margin-bottom: 10px; color: #555; }
+.year-chart { width: 100%; height: 180px; }
+.overview-chart { width: 100%; height: 450px; }
+.year-card { background: #fff; border-radius: 10px; padding: 15px 20px 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 12px; }
+.year-card h4 { font-size: 14px; margin-bottom: 5px; color: #444; display: flex; justify-content: space-between; }
+.year-card h4 span { font-weight: 400; font-size: 12px; color: #999; }
+#stats-info { font-size: 13px; color: #888; margin-left: 10px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>斗南花市 KIFA 鲜切花价格指数</h1>
+  <p>昆明国际花卉拍卖交易中心 每日价格指数 | 2015.02 - 至今</p>
+</div>
+
+<div class="controls">
+  <label>选择月份：</label>
+  <select id="monthSelect">
+    <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option>
+    <option value="4">4月</option><option value="5">5月</option><option value="6">6月</option>
+    <option value="7">7月</option><option value="8" selected>8月</option><option value="9">9月</option>
+    <option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+  </select>
+  <span id="stats-info"></span>
+</div>
+
+<div class="dashboard">
+  <div class="stats-row">
+    <div class="stat-card"><div class="value" id="statYears">-</div><div class="label">数据跨度 (年)</div></div>
+    <div class="stat-card"><div class="value" id="statAvgIndex">-</div><div class="label">该月指数历年均值</div></div>
+    <div class="stat-card"><div class="value" id="statPeak">-</div><div class="label">该月历史最高指数</div></div>
+    <div class="stat-card"><div class="value" id="statLatest">-</div><div class="label">最近该月均值</div></div>
+  </div>
+
+  <div class="card">
+    <h3>近10年各年份每日价格指数对比 (从上到下：近→远)</h3>
+    <div id="yearChartsContainer"></div>
+  </div>
+
+  <div class="card">
+    <h3>全部历史价格指数总览 (2015-2026)</h3>
+    <div class="overview-chart" id="chartOverview"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+const $ = (s) => document.querySelector(s);
+const monthSelect = $('#monthSelect');
+let allDailyData = [];
+let allOverviewData = [];
+let yearChartInstances = [];
+
+function disposeYearCharts() {
+  yearChartInstances.forEach(inst => inst.dispose());
+  yearChartInstances = [];
+}
+
+function resizeAll() {
+  yearChartInstances.forEach(inst => inst.resize());
+  let overviewInst = echarts.getInstanceByDom($('#chartOverview'));
+  if (overviewInst) overviewInst.resize();
+}
+window.addEventListener('resize', resizeAll);
+
+async function loadData() {
+  try {
+    const statsRes = await fetch('/api/stats');
+    const stats = await statsRes.json();
+    $('#stats-info').textContent =
+      '共 ' + stats.daily_records + ' 条日数据 | ' +
+      stats.year_range.min_year + '~' + stats.year_range.max_year +
+      ' | 月度报告: ' + stats.monthly_reports + '条';
+  } catch(e) {}
+
+  loadOverviewData();
+  await updateForMonth();
+}
+
+async function loadOverviewData() {
+  try {
+    const promises = [];
+    for (let m = 1; m <= 12; m++) {
+      promises.push(fetch('/api/monthly-index/' + m).then(r => r.json()));
+    }
+    const allMonthsData = await Promise.all(promises);
+    const allData = [];
+    for (const monthData of allMonthsData) {
+      for (const d of monthData) {
+        allData.push({ date: d.date, price_index: d.price_index, price_index_q: d.price_index_q });
+      }
+    }
+    allData.sort((a, b) => a.date.localeCompare(b.date));
+    allOverviewData = allData;
+    updateOverviewChart();
+  } catch(e) {
+    console.error('Overview load failed:', e);
+  }
+}
+
+async function updateForMonth() {
+  const month = parseInt(monthSelect.value);
+  const container = $('#yearChartsContainer');
+  container.innerHTML = '<div style="text-align:center;padding:40px;color:#999;">加载中...</div>';
+
+  try {
+    const [avgRes, dailyRes] = await Promise.all([
+      fetch('/api/monthly-avg/' + month),
+      fetch('/api/monthly-index/' + month)
+    ]);
+    const monthlyAvgData = await avgRes.json();
+    allDailyData = await dailyRes.json();
+
+    updateStats(monthlyAvgData);
+    buildYearCharts();
+  } catch (err) {
+    console.error('Load month data failed:', err);
+    $('#yearChartsContainer').innerHTML = '<div style="text-align:center;padding:40px;color:red;">加载失败，请刷新重试</div>';
+  }
+}
+
+function updateStats(monthlyAvgData) {
+  if (monthlyAvgData.length === 0) return;
+  const indices = monthlyAvgData.map(d => parseFloat(d.avg_price_index));
+  const allAvg = (indices.reduce((s, v) => s + v, 0) / indices.length).toFixed(1);
+  const peak = Math.max(...indices).toFixed(1);
+  const peakIdx = indices.indexOf(Math.max(...indices));
+  const peakYear = monthlyAvgData[peakIdx].year;
+  const sorted = [...monthlyAvgData].sort((a, b) => parseInt(b.year) - parseInt(a.year));
+  const latest = sorted[0];
+
+  $('#statYears').textContent = monthlyAvgData.length;
+  $('#statAvgIndex').textContent = allAvg;
+  $('#statPeak').textContent = peak + ' (' + peakYear + ')';
+  $('#statLatest').textContent = latest ? parseFloat(latest.avg_price_index).toFixed(1) + ' (' + latest.year + ')' : '-';
+}
+
+function buildYearCharts() {
+  disposeYearCharts();
+  const container = $('#yearChartsContainer');
+  container.innerHTML = '';
+
+  // Group daily data by year
+  const byYear = {};
+  for (const d of allDailyData) {
+    const y = d.date.substring(0, 4);
+    const day = parseInt(d.date.substring(8, 10));
+    if (!byYear[y]) byYear[y] = {};
+    byYear[y][day] = d.price_index;
+  }
+
+  // Sort years DESC (近→远), take 10
+  const years = Object.keys(byYear).sort((a, b) => parseInt(b) - parseInt(a)).slice(0, 10);
+  const monthName = monthSelect.options[monthSelect.selectedIndex].text;
+
+  for (const year of years) {
+    // Create card
+    const card = document.createElement('div');
+    card.className = 'year-card';
+
+    // Calculate this year's average
+    const yearData = Object.values(byYear[year]).filter(v => v !== null && v !== undefined);
+    const yearAvg = yearData.length > 0
+      ? (yearData.reduce((s, v) => s + v, 0) / yearData.length).toFixed(1)
+      : '-';
+
+    const header = document.createElement('h4');
+    header.innerHTML = year + '年 ' + monthName + ' <span>均值: ' + yearAvg + ' | ' + yearData.length + '天记录</span>';
+    card.appendChild(header);
+
+    // Create chart div
+    const chartDiv = document.createElement('div');
+    chartDiv.className = 'year-chart';
+    chartDiv.id = 'yearChart_' + year;
+    card.appendChild(chartDiv);
+    container.appendChild(card);
+
+    // Init chart
+    const inst = echarts.init(chartDiv);
+    yearChartInstances.push(inst);
+
+    // Build day-by-day data
+    const days = [];
+    for (let d = 1; d <= 31; d++) {
+      days.push(byYear[year][d] || null);
+    }
+
+    inst.setOption({
+      tooltip: {
+        trigger: 'axis',
+        formatter: function(params) {
+          const p = params[0];
+          return year + '年' + monthName + p.axisValue + '日<br/>价格指数A: ' + (p.value != null ? p.value : '无数据');
+        }
+      },
+      grid: { left: 50, right: 20, top: 8, bottom: 20 },
+      xAxis: {
+        type: 'category',
+        data: Array.from({length: 31}, (_, i) => (i + 1)),
+        name: '日',
+        axisLabel: { fontSize: 10 },
+        nameTextStyle: { fontSize: 10 }
+      },
+      yAxis: {
+        type: 'value',
+        name: '指数',
+        scale: true,
+        axisLabel: { fontSize: 10 },
+        nameTextStyle: { fontSize: 10 }
+      },
+      series: [{
+        name: '价格指数A',
+        type: 'line',
+        data: days,
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 3,
+        lineStyle: { color: '#e74c3c', width: 1.5 },
+        itemStyle: { color: '#e74c3c' },
+        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [{ offset: 0, color: 'rgba(231,76,60,0.12)' }, { offset: 1, color: 'rgba(231,76,60,0)' }] } },
+        markLine: {
+          silent: true,
+          data: [{ type: 'average', name: '均值', label: { formatter: '{c}', fontSize: 10 } }],
+          lineStyle: { color: '#e74c3c', type: 'dashed', width: 1 }
+        }
+      }]
+    }, true);
+  }
+}
+
+function updateOverviewChart() {
+  if (allOverviewData.length === 0) return;
+
+  const dates = allOverviewData.map(d => d.date);
+  const values = allOverviewData.map(d => d.price_index);
+
+  let el = $('#chartOverview');
+  let inst = echarts.getInstanceByDom(el);
+  if (!inst) inst = echarts.init(el);
+
+  inst.setOption({
+    tooltip: {
+      trigger: 'axis',
+      formatter: function(params) {
+        return params[0].axisValue + '<br/>价格指数A: ' + params[0].value;
+      }
+    },
+    grid: { left: 60, right: 40, top: 20, bottom: 50 },
+    xAxis: {
+      type: 'category', data: dates, name: '日期',
+      axisLabel: { formatter: function(v) { return v.substring(0, 4); }, interval: 180 }
+    },
+    yAxis: { type: 'value', name: '价格指数A', scale: true },
+    dataZoom: [
+      { type: 'inside', xAxisIndex: 0 },
+      { type: 'slider', xAxisIndex: 0, bottom: 5, height: 25 }
+    ],
+    series: [{
+      name: '价格指数A', type: 'line', data: values, smooth: false,
+      symbol: 'none',
+      lineStyle: { color: '#e74c3c', width: 1 },
+      areaStyle: { color: {
+        type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [{ offset: 0, color: 'rgba(231,76,60,0.12)' }, { offset: 1, color: 'rgba(231,76,60,0)' }]
+      }}
+    }]
+  }, true);
+}
+
+// Init
+monthSelect.addEventListener('change', updateForMonth);
+loadData();
+
+})();
+</script>
+</body>
+</html>

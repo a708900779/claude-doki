@@ -1,0 +1,9 @@
+node_modules/
+*.db
+*.xlsx
+.claude/
+kifa_page.html
+dounan-flower/data/exports/
+dounan-flower/data/*.html
+dounan-flower/data/*.json
+*.log

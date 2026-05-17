@@ -1,0 +1,21 @@
+{
+  "name": "dounan-flower",
+  "version": "1.0.0",
+  "description": "斗南花市 KIFA 价格指数爬虫与可视化",
+  "scripts": {
+    "scrape-history": "node scraper/scrape_history.js",
+    "scrape-daily": "node scraper/scrape_daily.js",
+    "server": "node web/server.js",
+    "start": "node web/server.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "express": "^4.21.0",
+    "node-cron": "^3.0.0",
+    "puppeteer": "^24.15.0",
+    "puppeteer-extra": "^3.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "sql.js": "^1.12.0",
+    "xlsx": "^0.18.5"
+  }
+}
