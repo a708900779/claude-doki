@@ -1,4 +1,5 @@
-const db = require('./db'); // used by run() added in next task
+const puppeteer = require('puppeteer');
+const db = require('./db');
 
 const KIFA_BASE = 'https://www.kifa.net.cn';
 const CHROME_URL = 'http://127.0.0.1:9222';
@@ -33,4 +34,111 @@ function getMissingMonths(latestDateStr) {
   return months;
 }
 
-module.exports = { getMissingMonths };
+async function run() {
+  const log = msg => console.log('[AutoSync] ' + msg);
+
+  await db.getDb();
+
+  const latest = db.queryOne("SELECT MAX(date) as d FROM daily_index WHERE source='kifa'");
+  const latestDate = latest && latest.d ? latest.d : null;
+  const months = getMissingMonths(latestDate);
+
+  if (months.length === 0) {
+    log('数据已是最新，无需同步');
+    return;
+  }
+
+  log('检测缺失月份: ' + months.slice(0, 3).join(', ') +
+      (months.length > 3 ? ' ... 共 ' + months.length + ' 个月' : ' (' + months.length + ' 个月)'));
+
+  // 连接 Chrome
+  log('连接 Chrome 9222...');
+  let browser;
+  try {
+    browser = await puppeteer.connect({ browserURL: CHROME_URL, defaultViewport: null });
+  } catch (e) {
+    log('跳过: 无法连接 Chrome，请以 --remote-debugging-port=9222 启动 Chrome 并访问 kifa.net.cn');
+    return;
+  }
+
+  // 找到或新建 kifa 页面
+  let page;
+  try {
+    const pages = await browser.pages();
+    page = pages.find(p => p.url().includes('kifa.net.cn'));
+    if (!page) {
+      page = await browser.newPage();
+      await page.goto(KIFA_BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await new Promise(r => setTimeout(r, 3000));
+    }
+
+    const body = await page.evaluate(() => document.body.innerText);
+    if (body.includes('安全检测') || body.includes('雷池')) {
+      log('跳过: WAF 未通过，请在 Chrome 中访问 kifa.net.cn 完成验证后重启服务器');
+      await browser.disconnect();
+      return;
+    }
+  } catch (e) {
+    log('跳过: ' + e.message);
+    try { await browser.disconnect(); } catch {}
+    return;
+  }
+
+  log('WAF 验证通过，开始同步...');
+
+  let total = 0;
+  for (const ym of months) {
+    const url = KIFA_BASE + '/kIFAPriceIndex.do?method=getInfo&timeSetString=' + ym + '&tag=1';
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 10000 });
+      await new Promise(r => setTimeout(r, DELAY_MS));
+
+      const text = await page.evaluate(() => document.body.innerText);
+
+      if (text.includes('安全检测') || text.includes('雷池')) {
+        log('WAF 重新触发，停止同步');
+        break;
+      }
+
+      const data = JSON.parse(text);
+      if (!data[0] || !data[0].childs || data[0].childs.length === 0) {
+        log(ym + ': 无数据（可能是未来月份），跳过');
+        continue;
+      }
+
+      let count = 0;
+      for (const child of data[0].childs) {
+        const s = String(child.timeString);
+        const date = s.substring(0, 4) + '-' + s.substring(4, 6) + '-' + s.substring(6, 8);
+        db.insertDailyIndex({
+          date,
+          price_index: child.priceIndexA,
+          price_index_q: child.priceIndexQ,
+          total_supply: null,
+          total_volume: null,
+          avg_price: null,
+          transaction_rate: null,
+          source: 'kifa',
+          source_url: url
+        });
+        count++;
+      }
+
+      log(ym + ' → ' + count + ' 条记录');
+      total += count;
+    } catch (e) {
+      log(ym + ' 错误: ' + e.message);
+    }
+  }
+
+  if (total > 0) {
+    db.saveDb();
+    log('完成，共写入 ' + total + ' 条');
+  } else {
+    log('无新数据写入');
+  }
+
+  try { await browser.disconnect(); } catch {}
+}
+
+module.exports = { getMissingMonths, run };
