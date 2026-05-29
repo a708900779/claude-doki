@@ -48,6 +48,12 @@ async function run() {
     return;
   }
 
+  const MAX_MONTHS = 12;
+  if (months.length > MAX_MONTHS) {
+    log('缺失月份过多（' + months.length + ' 个），仅同步最近 ' + MAX_MONTHS + ' 个月。历史数据请运行 node scraper/scrape_kifa_history.js');
+    months.splice(0, months.length - MAX_MONTHS);
+  }
+
   log('检测缺失月份: ' + months.slice(0, 3).join(', ') +
       (months.length > 3 ? ' ... 共 ' + months.length + ' 个月' : ' (' + months.length + ' 个月)'));
 
