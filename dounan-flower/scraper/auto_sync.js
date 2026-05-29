@@ -1,4 +1,4 @@
-const db = require('./db');
+const db = require('./db'); // used by run() added in next task
 
 const KIFA_BASE = 'https://www.kifa.net.cn';
 const CHROME_URL = 'http://127.0.0.1:9222';
@@ -17,8 +17,8 @@ function getMissingMonths(latestDateStr) {
 
   let y, m;
   if (latestDateStr) {
-    y = parseInt(latestDateStr.substring(0, 4));
-    m = parseInt(latestDateStr.substring(5, 7));
+    y = parseInt(latestDateStr.substring(0, 4), 10);
+    m = parseInt(latestDateStr.substring(5, 7), 10);
   } else {
     y = 2015;
     m = 2;

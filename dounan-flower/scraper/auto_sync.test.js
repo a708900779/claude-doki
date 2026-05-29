@@ -31,4 +31,15 @@ const curYM = String(now.getFullYear()) + String(now.getMonth() + 1).padStart(2,
   console.log('PASS: null → 从 201502 开始');
 }
 
+// 12月日期 → 跨年测试：结果应包含 202412 和 202501
+{
+  const months = getMissingMonths('2024-12-15');
+  const idx2412 = months.indexOf('202412');
+  const idx2501 = months.indexOf('202501');
+  assert(idx2412 !== -1, '应包含 202412');
+  assert(idx2501 !== -1, '应包含 202501');
+  assert(idx2501 === idx2412 + 1, '202501 应紧跟在 202412 后面');
+  console.log('PASS: 12月日期 → 跨年连续');
+}
+
 console.log('\n全部测试通过！');
