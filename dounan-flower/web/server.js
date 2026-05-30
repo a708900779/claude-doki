@@ -148,6 +148,7 @@ app.listen(PORT, async () => {
   await db.getDb();
   const dc = db.queryOne('SELECT COUNT(*) as cnt FROM daily_index');
   console.log('Daily records: ' + dc.cnt + ' (2015-2026)');
-  require('../scraper/auto_sync').run()
-    .catch(e => console.log('[AutoSync] 跳过:', e.message));
+  Promise.resolve()
+    .then(() => require('../scraper/auto_sync').run())
+    .catch(e => console.error('[AutoSync] 跳过:', e.message));
 });
