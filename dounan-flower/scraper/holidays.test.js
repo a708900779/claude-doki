@@ -39,4 +39,19 @@ const { getHolidayContext } = require('./holidays');
   console.log('PASS: 临近度权重边界 4天=满权 / 3天=0.4');
 }
 
+// 当天(daysUntil=0)刻意排除：当天再囤来不及为该节日备货
+{
+  const ctx = getHolidayContext(new Date(2026, 1, 14)); // 2026-02-14 当天
+  assert(!ctx.upcoming.some(u => u.name === '全球情人节'), '当天的节日应被排除');
+  console.log('PASS: 当天节日刻意排除');
+}
+
+// demandBoost 封顶 6：5月叠加窗口原始可达 15+，应被封到 6
+{
+  const ctx = getHolidayContext(new Date(2026, 4, 1)); // 2026-05-01
+  assert(ctx.demandBoost <= 6, 'demandBoost 应 <=6，实际 ' + ctx.demandBoost);
+  assert.strictEqual(ctx.demandLevel, 'high', '仍应为 high');
+  console.log('PASS: demandBoost 封顶 6');
+}
+
 console.log('\n全部测试通过！');

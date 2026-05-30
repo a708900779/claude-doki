@@ -48,6 +48,8 @@ function daysBetween(today, dateStr) {
   return Math.round((b - a) / 86400000);
 }
 
+// 临近度权重：囤货最佳提前量约 4–14 天(满权)；1–3 天多半已涨/偏晚(0.4)；
+// 15–20 天偏早(0.6)；当天(0)及 >20 天不计——当天再囤已来不及为该节日备货。
 function proximityWeight(d) {
   if (d >= 4 && d <= 14) return 1.0;
   if (d >= 1 && d <= 3) return 0.4;
@@ -74,7 +76,10 @@ function getHolidayContext(today = new Date()) {
     }
   }
   upcoming.sort((a, b) => a.daysUntil - b.daysUntil);
-  const demandBoost = Math.round(upcoming.reduce((s, u) => s + u.pull, 0) * 100) / 100;
+  // 多国节日同窗叠加时原始拉动可达 15+，会压满下游 pressureScore；
+  // 封顶 6（= 单个重大节日窗口即可独立触发 high 压力），避免旺季信号失真。
+  const rawBoost = upcoming.reduce((s, u) => s + u.pull, 0);
+  const demandBoost = Math.round(Math.min(6, rawBoost) * 100) / 100;
   const demandLevel = demandBoost >= 4 ? 'high' : demandBoost >= 2 ? 'medium' : 'low';
   return { upcoming, demandBoost, demandLevel };
 }
