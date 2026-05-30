@@ -94,7 +94,14 @@ async function run() {
 
   let total = 0;
   for (const ym of months) {
-    const url = KIFA_BASE + '/kIFAPriceIndex.do?method=getInfo&timeSetString=' + ym + '&tag=1';
+    // KIFA API timeSetString is 1 month behind actual data dates:
+    // query 202604 → returns May 2026 data (20260501~20260529)
+    const y = parseInt(ym.substring(0, 4), 10);
+    const m = parseInt(ym.substring(4, 6), 10);
+    const apiM = m === 1 ? 12 : m - 1;
+    const apiY = m === 1 ? y - 1 : y;
+    const apiYm = String(apiY).padStart(4, '0') + String(apiM).padStart(2, '0');
+    const url = KIFA_BASE + '/kIFAPriceIndex.do?method=getInfo&timeSetString=' + apiYm + '&tag=1';
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 10000 });
       await new Promise(r => setTimeout(r, DELAY_MS));
