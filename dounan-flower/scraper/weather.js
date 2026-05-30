@@ -13,7 +13,10 @@ async function fetchWeather() {
   if (!resp.ok) throw new Error('Open-Meteo HTTP ' + resp.status);
   const data = await resp.json();
   const d = data.daily;
-  if (!d || !d.time) throw new Error('Open-Meteo 返回格式异常');
+  if (!d || !d.time || !d.temperature_2m_max || !d.temperature_2m_min ||
+      !d.precipitation_sum || !d.sunshine_duration || !d.weather_code) {
+    throw new Error('Open-Meteo 返回格式异常');
+  }
   const today = todayStr();
   const days = d.time.map((date, i) => ({
     date,
