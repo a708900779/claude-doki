@@ -1,6 +1,10 @@
 const express = require('express');
 const path = require('path');
 const db = require('../scraper/db');
+const { fetchWeather } = require('../scraper/weather');
+const { getPriceContext } = require('../scraper/price_context');
+const { getHolidayContext } = require('../scraper/holidays');
+const { computeSignal } = require('../scraper/signal');
 
 const app = express();
 const PORT = process.env.PORT || 3456;
@@ -134,6 +138,32 @@ app.get('/api/stats', async (req, res) => {
       year_range: yearRange,
       tracked_varieties: trackedCount.cnt
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// API: 天气 + 囤花信号（内存缓存 3 小时）
+let weatherCache = null;
+const WEATHER_TTL = 3 * 60 * 60 * 1000;
+
+app.get('/api/weather', async (req, res) => {
+  try {
+    const now = Date.now();
+    if (weatherCache && (now - weatherCache.fetchedAt) < WEATHER_TTL) {
+      return res.json(weatherCache.data);
+    }
+    await db.getDb();
+    const weather = await fetchWeather();
+    const priceContext = getPriceContext();
+    const holiday = getHolidayContext();
+    const signal = computeSignal(weather.days, priceContext, holiday);
+    const data = {
+      location: weather.location, days: weather.days,
+      signal, priceContext, holiday, fetchedAt: now
+    };
+    weatherCache = { data, fetchedAt: now };
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
