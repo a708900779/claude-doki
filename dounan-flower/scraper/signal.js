@@ -44,7 +44,9 @@ function computeSignal(weatherDays, priceContext, holidayContext) {
     else if (priceContext.trend === 'falling') factors.push('价格近期下跌中');
     if (priceContext.volatility === 'high') factors.push('近14日价格波动偏大(风险高)');
     if (priceContext.supplyHint === 'falling') factors.push('月度供货量下降');
+    if (priceContext.supplyHint === 'rising') factors.push('月度供货量上升');
     if (priceContext.transactionHint === 'strong') factors.push('月度成交率高(需求旺)');
+    if (priceContext.transactionHint === 'weak') factors.push('月度成交率偏低');
   } else {
     factors.push('价格数据暂缺，建议仅依据天气与节日');
   }
