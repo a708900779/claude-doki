@@ -138,6 +138,7 @@ function renderSignalBanner(sig) {
   banner.style.background = sig.color;
   const icon = { buy: '🔴', watch: '🟡', wait: '🟢' }[sig.level] || '';
   const chips = (sig.factors || []).map(f => '<span class="chip">' + f + '</span>').join('');
+  // sig.label/summary/factors are static strings from signal.js — safe for innerHTML
   banner.innerHTML =
     '<span class="sig-label">' + icon + ' ' + sig.label + '</span>' +
     '<span class="sig-summary">' + sig.summary + '</span>' +
@@ -146,7 +147,7 @@ function renderSignalBanner(sig) {
 
 function renderWeatherChart(days) {
   const el = $('#weatherChart');
-  const inst = echarts.init(el);
+  const inst = echarts.getInstanceByDom(el) || echarts.init(el);
   const dates = days.map(d => d.date.substring(5));
   const tmax = days.map(d => d.tmax);
   const tmin = days.map(d => d.tmin);
